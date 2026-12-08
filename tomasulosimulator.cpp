@@ -54,7 +54,14 @@ struct RegisterResultStatus
 };
 
 /*********************************** ↓↓↓ Todo: Implement by you ↓↓↓ ******************************************/
-struct Instruction;
+struct Instruction {
+	int num = 0;
+	string op;
+	string dest;
+	string src1;
+	string src2;
+	int issue = -1;
+};
 
 class RegisterResultStatuses
 {
@@ -128,7 +135,16 @@ public:
 			station.name = "mult" + to_string(i);
 			_stations.push_back(station);
 			}
+		}
+
+	void decrementCyclesIfReady() {
+		for (ReservationStation& rs : _stations) {
+			if (rs.busy == 1 && rs.qj == "" && rs.qk == "") {
+				rs.remainCycle--;
+			}
+		}
 	}
+
 private:
 	vector<ReservationStation> _stations;
 };
@@ -136,28 +152,44 @@ private:
 class CommonDataBus
 {
 public:
+	void clearBus() {
+		_tag = "";
+		_instIndex = -1;
+	}
 
-	
+private: 
+	string _tag = "";
+	int _instIndex = -1;
 };
 
 // Function to simulate the Tomasulo algorithm
-void simulateTomasulo()
+void simulateTomasulo(RegisterResultStatuses& RRSs, 
+	vector<Instruction>& instructions, 
+	ReservationStations& resStations, 
+	vector <InstructionStatus>& instructionStatus
+	)
 {
 
 	int thiscycle = 1; // start cycle: 1
-	RegisterResultStatuses registerResultStatus;
+	int inst = 0;
 
 	while (thiscycle < 100000000)
 	{
 
 		// Reservation Stations should be updated every cycle, and broadcast to Common Data Bus
-		// ...
+		resStations.decrementCyclesIfReady();
+
+		
+
 
 		// Issue new instruction in each cycle
-		// ...
+		Instruction& currInst = instructions[inst];
+		currInst.issue = thiscycle;
 
 		// At the end of this cycle, we need this function to print all registers status for grading
-		PrintRegisterResultStatus4Grade(outputtracename, registerResultStatus, thiscycle);
+
+		//uncomment
+		// PrintRegisterResultStatus4Grade(outputtracename, registerResultStatus, thiscycle);
 
 		++thiscycle;
 
@@ -227,25 +259,46 @@ int main(int argc, char **argv)
 /*********************************** ↓↓↓ Todo: Implement by you ↓↓↓ ******************************************/
 
 	// Read instructions from a file (replace 'instructions.txt' with your file name)
-	// ...
+	vector <Instruction> instructions;
+	ifstream file("trace.txt");
+	if (!file) {
+		return 1;
+	}
+	string line;
+	int i = 0;
+	while (getline(file, line)) {
+		if (line.empty()) continue;
+		std::istringstream ss(line);
+		Instruction inst;
+		inst.num = i;
+		ss >> inst.op >> inst.dest >> inst.src1 >> inst.src2;
+		instructions.push_back(inst);
+		i++;
+	}
 
-	
-	// Initialize the register result status
-	// RegisterResultStatuses registerResultStatus();
-	ReservationStations resStation(hardwareConfig);
+	for (const auto& in : instructions)
+    std::cout << in.num << ": " << in.op << " " << in.dest << " "
+              << in.src1 << " " << in.src2 << " issue=" << in.issue << "\n";
+
+
+
+
+	// initialize res-stations and RRS
+	ReservationStations resStations(hardwareConfig);
 	RegisterResultStatuses RRSs(hardwareConfig.FRegSize);
 
 	// Initialize the instruction status table
 	vector<InstructionStatus> instructionStatus;
-	// ...
 
 	// Simulate Tomasulo:
-	// simulateTomasulo(registerResultStatus, instructionStatus, ...);
+
+	simulateTomasulo(RRSs, instructions, resStations, instructionStatus);
 
 /*********************************** ↑↑↑ Todo: Implement by you ↑↑↑ ******************************************/
 
 	// At the end of the program, print Instruction Status Table for grading
-	PrintResult4Grade(outputtracename, instructionStatus);
+	//uncomment
+	// PrintResult4Grade(outputtracename, instructionStatus);
 
 	return 0;
 }
