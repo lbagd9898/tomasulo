@@ -54,7 +54,12 @@ struct RegisterResultStatus
 };
 
 /*********************************** ↓↓↓ Todo: Implement by you ↓↓↓ ******************************************/
-struct Instruction;
+struct Instruction {
+	Operation op;
+	string destination; 
+	string source1; 
+	string source2;
+};
 
 class RegisterResultStatuses
 {
@@ -102,6 +107,8 @@ struct ReservationStation
 	string qj;
 	string qk;
 	int remainCycle = 0;
+	int instructionIndex = -1;
+	int cycle = 0;
 };
 
 class ReservationStations
@@ -140,12 +147,25 @@ public:
 	
 };
 
+void PrintRegisterResultStatus4Grade(const string &filename,
+									 const RegisterResultStatuses &registerResultStatus,
+									 const int thiscycle)
+{
+	if (thiscycle % 5 != 0)
+		return;
+	std::ofstream outfile(filename, std::ios_base::app); // append result to the end of file
+	outfile << "Cycle " << thiscycle << ":\n";
+	outfile << registerResultStatus._printRegisterResultStatus() << "\n";
+	outfile.close();
+}
+
+
 // Function to simulate the Tomasulo algorithm
-void simulateTomasulo()
+void simulateTomasulo(RegisterResultStatuses &registerResultStatus)
 {
 
 	int thiscycle = 1; // start cycle: 1
-	RegisterResultStatuses registerResultStatus;
+	//RegisterResultStatuses registerResultStatus;
 
 	while (thiscycle < 100000000)
 	{
@@ -194,17 +214,18 @@ print the register result status each 5 cycles
 @param registerResultStatus: register result status
 @param thiscycle: current cycle
 */
-void PrintRegisterResultStatus4Grade(const string &filename,
-									 const RegisterResultStatuses &registerResultStatus,
-									 const int thiscycle)
-{
-	if (thiscycle % 5 != 0)
-		return;
-	std::ofstream outfile(filename, std::ios_base::app); // append result to the end of file
-	outfile << "Cycle " << thiscycle << ":\n";
-	outfile << registerResultStatus._printRegisterResultStatus() << "\n";
-	outfile.close();
-}
+
+Operation opText(const string &name) {
+	if (name == "ADD") return ADD;
+	if (name == "SUB") return SUB;
+	if (name == "MULT") return MULT;
+	if (name == "DIV") return DIV;
+	if (name == "LOAD") return LOAD;
+	if (name == "STORE") return STORE;
+	assert(false);
+	return ADD;
+};
+
 
 int main(int argc, char **argv)
 {
@@ -228,15 +249,31 @@ int main(int argc, char **argv)
 
 	// Read instructions from a file (replace 'instructions.txt' with your file name)
 	// ...
+	vector<Instruction> instructions;
+	std::ifstream trace(inputtracename);
+	string operation;
+	string destination;
+	string source1;
+	string source2;
 
-	
+	while (trace >> operation >> destination >> source1 >> source2) {
+		Instruction counter;
+		counter.op = opText(operation);
+		counter.destination = destination;
+		counter.source1 = source1;
+		counter.source2 = source2;
+		instructions.push_back(counter);
+	}
+	trace.close();
+
 	// Initialize the register result status
 	// RegisterResultStatuses registerResultStatus();
 	ReservationStations resStation(hardwareConfig);
 	RegisterResultStatuses RRSs(hardwareConfig.FRegSize);
 
 	// Initialize the instruction status table
-	vector<InstructionStatus> instructionStatus;
+	InstructionStatus init = {0, 0, 0};
+	vector<InstructionStatus> instructionStatus(instructions.size(), init);
 	// ...
 
 	// Simulate Tomasulo:
