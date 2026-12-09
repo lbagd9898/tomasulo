@@ -94,6 +94,13 @@ public:
 		return result.str();
 	}
 /*********************************** ↓↓↓ Todo: Implement by you ↓↓↓ ******************************************/
+void broadcast(const string& tag) { 
+	for(RegisterResultStatus& result : _registers) {
+		if(result.ReservationStationName == tag){
+			result.dataReady = true;
+		}
+	}
+}
 private:
 	vector<RegisterResultStatus> _registers;
 };
@@ -109,8 +116,12 @@ struct ReservationStation
 	string qj;
 	string qk;
 	int remainCycle = 0;
+	int index = -1;
+	int finishCycle = 0; 
 };
 
+int i = -1;
+int cycle = 0;
 class ReservationStations
 {
 public:
@@ -144,6 +155,28 @@ public:
 			}
 		}
 	}
+	void reset(int i) {
+		string stationName = _stations[i].name;
+		_stations[i] = ReservationStation();
+		_stations[i].name = stationName;
+	}
+
+	void compareTag(const string& tag) {
+		for(ReservationStation& station : _stations) {
+			if (!station.busy) { 
+				continue; 
+			}
+			if(station.qk == tag) {
+				station.vk = tag;
+				station.qk = "";
+			}
+			if(station.qj == tag) {
+				station.vj = tag;
+				station.qj = "";
+			}
+		}
+	}
+
 
 private:
 	vector<ReservationStation> _stations;
@@ -155,6 +188,24 @@ public:
 	void clearBus() {
 		_tag = "";
 		_instIndex = -1;
+	}
+
+	void searchVal(const string& tag, int i) {
+		assert(!valid());
+		_tag = tag; 
+		_instIndex = i;
+	}
+
+	bool valid() const {
+			return _instIndex != -1;
+	}
+	
+	const string& tag() const {
+		return _tag; 
+	}
+
+	int index() const {
+		return _instIndex;
 	}
 
 private: 
@@ -172,14 +223,14 @@ void simulateTomasulo(RegisterResultStatuses& RRSs,
 
 	int thiscycle = 1; // start cycle: 1
 	int inst = 0;
-
+	CommonDataBus cdb;
+	
 	while (thiscycle < 100000000)
 	{
+		cdb.clearBus();
 
 		// Reservation Stations should be updated every cycle, and broadcast to Common Data Bus
 		resStations.decrementCyclesIfReady();
-
-		
 
 
 		// Issue new instruction in each cycle
