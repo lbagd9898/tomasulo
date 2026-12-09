@@ -238,6 +238,17 @@ void PrintRegisterResultStatus4Grade(const string &filename,
 	outfile.close();
 }
 
+Operation opText(const string &name) {
+	if (name == "ADD") return ADD;
+	if (name == "SUB") return SUB;
+	if (name == "MULT") return MULT;
+	if (name == "DIV") return DIV;
+	if (name == "LOAD") return LOAD;
+	if (name == "STORE") return STORE;
+	assert(false);
+	return ADD;
+};
+
 int main(int argc, char **argv)
 {
 	if (argc > 1)
@@ -288,10 +299,10 @@ int main(int argc, char **argv)
 	RegisterResultStatuses RRSs(hardwareConfig.FRegSize);
 
 	// Initialize the instruction status table
-	vector<InstructionStatus> instructionStatus;
+	InstructionStatus init = {0, 0, 0};
+	vector<InstructionStatus> instructionStatus(instructions.size(), init);
 
 	// Simulate Tomasulo:
-
 	simulateTomasulo(RRSs, instructions, resStations, instructionStatus);
 
 /*********************************** ↑↑↑ Todo: Implement by you ↑↑↑ ******************************************/
