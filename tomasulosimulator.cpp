@@ -128,25 +128,48 @@ public:
 	ReservationStations(const HardwareConfig& hardwareConfig) {
 		for (int i = 1; i <= hardwareConfig.LoadRSsize; i++) {
 			ReservationStation station;
-			station.name = "load" + to_string(i);
+			station.name = "Load" + to_string(i);
 			_stations.push_back(station);
 			}
 		for (int i = 1; i <= hardwareConfig.StoreRSsize; i++) {
 			ReservationStation station;
-			station.name = "store" + to_string(i);
+			station.name = "Store" + to_string(i);
 			_stations.push_back(station);
 			}
 		for (int i = 1; i <= hardwareConfig.AddRSsize; i++) {
 			ReservationStation station;
-			station.name = "add" + to_string(i);
+			station.name = "Add" + to_string(i);
 			_stations.push_back(station);
 			}
 		for (int i = 1; i <= hardwareConfig.MultRSsize; i++) {
 			ReservationStation station;
-			station.name = "mult" + to_string(i);
+			station.name = "Mult" + to_string(i);
 			_stations.push_back(station);
 			}
 		}
+
+	pair<string, int> selectForBroadcast() {
+		vector <ReservationStation*> cycles0;
+		for (ReservationStation& rs : _stations) {
+			if (rs.remainCycle == 0) {
+				cycles0.push_back(&rs);
+			}
+		}
+		int idx = -1;
+		ReservationStation* chosen = nullptr;
+		for (ReservationStation* rs : cycles0) {
+			if (chosen == nullptr || rs->index > idx) {
+				chosen = rs;
+				idx = rs->index;
+			}
+		}
+		if (chosen == nullptr) {
+			return {"", -1};
+		};
+		string name = chosen->name;
+		reset(idx);
+		return {name, idx};
+	}
 
 	void decrementCyclesIfReady() {
 		for (ReservationStation& rs : _stations) {
@@ -180,6 +203,7 @@ public:
 
 private:
 	vector<ReservationStation> _stations;
+
 };
 
 class CommonDataBus
@@ -197,7 +221,7 @@ public:
 	}
 
 	bool valid() const {
-			return _instIndex != -1;
+		return _instIndex != -1;
 	}
 	
 	const string& tag() const {
@@ -227,14 +251,25 @@ void simulateTomasulo(RegisterResultStatuses& RRSs,
 	
 	while (thiscycle < 100000000)
 	{
-		cdb.clearBus();
+		// cdb.clearBus();
 
 		// Reservation Stations should be updated every cycle, and broadcast to Common Data Bus
 		resStations.decrementCyclesIfReady();
+		//hold these for cbd
+		auto [newTag, newIdx] = resStations.selectForBroadcast();
+		
+		//broadcast the old results of cdb
+		if (cdb.valid()) {
+			string tag = cdb.tag();
+			int idx = cdb.index();
+			RRSs.broadcast(tag);
+			resStations.compareTag(tag);
+		}
 
-
+		//	to-do next
 		// Issue new instruction in each cycle
 		Instruction& currInst = instructions[inst];
+
 		currInst.issue = thiscycle;
 
 		// At the end of this cycle, we need this function to print all registers status for grading
