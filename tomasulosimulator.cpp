@@ -232,6 +232,27 @@ public:
 		}
 	}
 
+	void freeStation(string& tag) {
+		for (ReservationStation& rs : _stations) {
+			if (rs.name == tag) {
+				rs.busy = false;
+				rs.index = -1;
+				rs.remainCycle = 0;
+				rs.finishCycle = 0;
+				rs.vj = rs.vk = rs.qj = rs.qk = "";
+				return;
+			}
+		}
+	}
+	bool anyBusy() {
+		for (ReservationStation& rs : _stations) {
+			if (rs.busy == true) {
+				return true;
+			}		
+		}
+		return false;
+	}
+
 	int cycleCount(Operation op) {
 		switch (op) {
 			case MULT: return 10;
@@ -331,33 +352,40 @@ void simulateTomasulo(RegisterResultStatuses& RRSs,
 			int idx = cdb.index();
 			RRSs.broadcast(tag);
 			resStations.compareTag(tag);
+			resStations.freeStation(tag);
+			instructionStatus[idx].cycleWriteResult = thiscycle;
+			cdb.clearBus();
+		}
+
+		if (newTag != "") {
+			cdb.searchVal(newTag, newIdx);
 		}
 
 		//	to-do next
-		// Issue new instruction in each cycle
-		Instruction& currInst = instructions[inst];
-		string resName = resStations.checkifFree(currInst);
-		//if no station is open, continue without incrementing
-		if (resName == "") {
-			continue;
-		};
-
-		pair<string, string> tags = RRSs.checkSrcRegs(currInst.src1, currInst.src2);
-		resStations.insert(resName, currInst, tags.first, tags.second);
-
-		RRSs.occupyRRS(resName, currInst.dest);
-
-		currInst.issue = thiscycle;
-
-
-
-
-
+		// Issue new instruction in each cycle as long as we don't run out
+		if (inst < instructions.size()) {
+			Instruction& currInst = instructions[inst];
+			string resName = resStations.checkifFree(currInst);
+			//if no station is open, continue without incrementing
+			if (resName == "") {
+				continue;
+			};
+			pair<string, string> tags = RRSs.checkSrcRegs(currInst.src1, currInst.src2);
+			resStations.insert(resName, currInst, tags.first, tags.second);
+			if (currInst.op != "LOAD") {
+				RRSs.occupyRRS(resName, currInst.dest);
+			}
+			instructionStatus[inst].cycleIssued = thiscycle;	
+		}
+	
 		// At the end of this cycle, we need this function to print all registers status for grading
 
 		//uncomment
 		// PrintRegisterResultStatus4Grade(outputtracename, registerResultStatus, thiscycle);
-
+		
+		if (inst >= instructions.size() && !resStations.anyBusy() && !cdb.valid()) {
+			break;
+		}
 		++thiscycle;
 		++inst;
 		// The simulator should stop when all instructions are finished.
