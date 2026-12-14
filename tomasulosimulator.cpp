@@ -70,7 +70,7 @@ public:
 		for (int i=0; i<FRegSize; i++) {
 			RegisterResultStatus RRS;
 			RRS.ReservationStationName = "";
-			RRS.dataReady = true;
+			RRS.dataReady = false;
 			_registers.push_back(RRS);
 		}
 	}
@@ -94,6 +94,30 @@ public:
 		return result.str();
 	}
 /*********************************** ↓↓↓ Todo: Implement by you ↓↓↓ ******************************************/
+pair<string, string> checkSrcRegs(string &src1, string &src2) {
+	string tag1 = getTag(src1);
+	string tag2 = getTag(src2);
+	return {tag1, tag2};
+}
+
+string getTag(string &src) {
+	if (src[0] != 'F') {
+		return "";
+	}
+	int idx = stoi(src.substr(1));
+	const RegisterResultStatus &r = _registers[idx];
+	if (r.ReservationStationName.empty() || r.dataReady) {
+		return "";
+	}
+	return r.ReservationStationName;
+}
+
+void occupyRRS(string &dest, string &rsName) {
+	int idx = stoi(dest.substr(1));
+	_registers[idx].ReservationStationName = rsName;
+	_registers[idx].dataReady = false;
+}
+
 void broadcast(const string& tag) { 
 	for(RegisterResultStatus& result : _registers) {
 		if(result.ReservationStationName == tag){
@@ -109,8 +133,8 @@ private:
 struct ReservationStation
 {
 	string name;
+	Operation op;
 	bool busy = false;
-	string op;
 	string vj;
 	string vk;
 	string qj;
@@ -126,23 +150,27 @@ class ReservationStations
 {
 public:
 	ReservationStations(const HardwareConfig& hardwareConfig) {
-		for (int i = 1; i <= hardwareConfig.LoadRSsize; i++) {
+		for (int i = 0; i < hardwareConfig.LoadRSsize; i++) {
 			ReservationStation station;
 			station.name = "Load" + to_string(i);
+			station.op = LOAD;
 			_stations.push_back(station);
 			}
-		for (int i = 1; i <= hardwareConfig.StoreRSsize; i++) {
+		for (int i = 0; i < hardwareConfig.StoreRSsize; i++) {
 			ReservationStation station;
 			station.name = "Store" + to_string(i);
+			station.op = STORE;
 			_stations.push_back(station);
 			}
-		for (int i = 1; i <= hardwareConfig.AddRSsize; i++) {
+		for (int i = 0; i < hardwareConfig.AddRSsize; i++) {
 			ReservationStation station;
 			station.name = "Add" + to_string(i);
+			station.op = ADD;
 			_stations.push_back(station);
 			}
-		for (int i = 1; i <= hardwareConfig.MultRSsize; i++) {
+		for (int i = 0; i < hardwareConfig.MultRSsize; i++) {
 			ReservationStation station;
+			station.op = MULT;
 			station.name = "Mult" + to_string(i);
 			_stations.push_back(station);
 			}
@@ -171,10 +199,14 @@ public:
 		return {name, idx};
 	}
 
-	void decrementCyclesIfReady() {
+	void decrementCyclesIfReady(int thisCycle, vector<InstructionStatus>& inststatus) {
 		for (ReservationStation& rs : _stations) {
-			if (rs.busy == 1 && rs.qj == "" && rs.qk == "") {
+			if (rs.busy == 1 && rs.qj == "" && rs.qk == "" && rs.remainCycle > 0) {
 				rs.remainCycle--;
+				if (rs.remainCycle == 0) {
+					rs.finishCycle = thisCycle;
+					inststatus[rs.index].cycleExecuted = thisCycle;
+				}
 			}
 		}
 	}
@@ -197,6 +229,42 @@ public:
 				station.vj = tag;
 				station.qj = "";
 			}
+		}
+	}
+
+	int cycleCount(Operation op) {
+		switch (op) {
+			case MULT: return 10;
+			case DIV: return 40;
+			default: return 2;
+		}
+	}
+	string checkifFree(Instruction &inst) {
+		Operation op = opText(inst.op);
+		Operation group = groupedOpText(inst.op);
+		for (ReservationStation& rs : _stations) {
+			if (!rs.busy && rs.op == group) {
+				return rs.name;
+			}
+		}
+		return "";
+	}
+
+	void insert(string& rsName, Instruction &inst, string &src1, string &src2) {
+		for (ReservationStation& rs : _stations) {
+			if (rs.name != rsName) {
+				continue;
+			}
+			rs.busy = true;
+			rs.index = inst.num;
+			rs.remainCycle = cycleCount(opText(inst.op));
+			rs.finishCycle = 0;
+
+			rs.qj = src1;
+			rs.qk = src2;
+			rs.vj = src1.empty() ? inst.src1 : "";
+			rs.vk = src2.empty() ? inst.src2 : "";
+			return;
 		}
 	}
 
@@ -252,9 +320,8 @@ void simulateTomasulo(RegisterResultStatuses& RRSs,
 	while (thiscycle < 100000000)
 	{
 		// cdb.clearBus();
-
 		// Reservation Stations should be updated every cycle, and broadcast to Common Data Bus
-		resStations.decrementCyclesIfReady();
+		resStations.decrementCyclesIfReady(thiscycle, instructionStatus);
 		//hold these for cbd
 		auto [newTag, newIdx] = resStations.selectForBroadcast();
 		
@@ -269,8 +336,22 @@ void simulateTomasulo(RegisterResultStatuses& RRSs,
 		//	to-do next
 		// Issue new instruction in each cycle
 		Instruction& currInst = instructions[inst];
+		string resName = resStations.checkifFree(currInst);
+		//if no station is open, continue without incrementing
+		if (resName == "") {
+			continue;
+		};
+
+		pair<string, string> tags = RRSs.checkSrcRegs(currInst.src1, currInst.src2);
+		resStations.insert(resName, currInst, tags.first, tags.second);
+
+		RRSs.occupyRRS(resName, currInst.dest);
 
 		currInst.issue = thiscycle;
+
+
+
+
 
 		// At the end of this cycle, we need this function to print all registers status for grading
 
@@ -278,7 +359,7 @@ void simulateTomasulo(RegisterResultStatuses& RRSs,
 		// PrintRegisterResultStatus4Grade(outputtracename, registerResultStatus, thiscycle);
 
 		++thiscycle;
-
+		++inst;
 		// The simulator should stop when all instructions are finished.
 		// ...
 	}
@@ -334,6 +415,15 @@ Operation opText(const string &name) {
 	assert(false);
 	return ADD;
 };
+
+Operation groupedOpText(const string &name) {
+	if (name == "ADD" || name == "SUB") return ADD;
+	if (name == "MULT" || name == "DIV") return MULT;
+	if (name == "LOAD") return LOAD;
+	if (name == "STORE") return STORE;
+	assert(false);
+	return ADD;
+}
 
 int main(int argc, char **argv)
 {
